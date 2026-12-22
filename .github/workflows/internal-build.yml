@@ -1,0 +1,82 @@
+name: Internal TestFlight build
+"on":
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App
+        type: choice
+        options: [LicenseMark, PourMark, PunchMark, ClockMark, AybRead]
+      rev:
+        description: Reviewed commit in the app repo (full 40-character hash)
+        required: true
+      tree:
+        description: Tree hash of that commit (git rev-parse <rev>^{tree})
+        required: true
+      build:
+        description: Build number (CFBundleVersion), higher than the last upload
+        required: true
+      version:
+        description: Version (CFBundleShortVersionString), for example 0.6.0
+        required: true
+permissions:
+  contents: read
+
+jobs:
+  internal:
+    name: ${{ inputs.app }} internal build
+    if: github.repository == 'keremsek99-wq/ios-internal-builds' && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    timeout-minutes: 45
+    concurrency:
+      group: internal-${{ inputs.app }}
+      cancel-in-progress: false
+    steps:
+      - name: Resolve the app repository
+        id: app
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          case "$APP" in
+            LicenseMark|PourMark|PunchMark|ClockMark|AybRead) ;;
+            *) echo "Unknown app"; exit 1 ;;
+          esac
+          echo "repo=$(echo "$APP" | tr '[:upper:]' '[:lower:]')-ios" >> "$GITHUB_OUTPUT"
+      - name: Check out the signing scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+      - name: Check out the reviewed app revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: keremsek99-wq/${{ steps.app.outputs.repo }}
+          ref: ${{ inputs.rev }}
+          path: verified-app
+          persist-credentials: false
+      - name: Verify source identity and Xcode settings
+        working-directory: verified-app
+        env:
+          REVISION: ${{ inputs.rev }}
+          EXPECTED_TREE: ${{ inputs.tree }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
+          python3 tools/check.py
+          xcodebuild -version
+      - name: Sign and upload to internal TestFlight only
+        env:
+          BETA_APP: ${{ inputs.app }}
+          BETA_REV: ${{ inputs.rev }}
+          BETA_BUILD: ${{ inputs.build }}
+          BETA_VERSION: ${{ inputs.version }}
+          IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: python3 -u scripts/internal_build.py
