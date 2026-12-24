@@ -1,5 +1,6 @@
 """Sign one reviewed iOS app revision on a disposable GitHub-hosted macOS runner and upload it
-to TestFlight for internal testing only. Run from the "Internal TestFlight build" workflow."""
+to TestFlight. The default channel is internal testing only. The store channel makes a build that
+can be submitted to App Review by hand; this script never submits it. Run from the "Internal TestFlight build" workflow."""
 import base64
 import datetime as dt
 import os
@@ -27,6 +28,7 @@ APPLE_ID = APPS[APP]
 REV = os.environ["BETA_REV"]
 BUILD = os.environ["BETA_BUILD"]
 VERSION = os.environ["BETA_VERSION"]
+CHANNEL = os.environ["BETA_CHANNEL"]
 BUNDLE = "com.keremsekerci." + APP.lower()
 TEAM = "Y2QMC43SDB"
 ROOT = Path(__file__).resolve().parents[1] / "verified-app"
@@ -75,6 +77,8 @@ def main():
     require(re.fullmatch(r"[0-9a-f]{40}", REV), "The revision must be a full commit hash.")
     require(re.fullmatch(r"[1-9][0-9]{0,5}", BUILD), "The build number must be a positive whole number.")
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", VERSION), "The version must look like 1.2.3.")
+    require(CHANNEL in ("internal", "store"), "Unknown channel.")
+    require(CHANNEL == "internal" or APP == "ClockMark", "Only ClockMark is approved for the store channel.")
     required = ["IOS_DIST_P12_BASE64", "IOS_DIST_P12_PASSWORD"]
     api = ["ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8_BASE64"]
     config = {name: env.pop(name, "") for name in required + api}
@@ -144,13 +148,13 @@ def main():
             options = {"method": "app-store-connect", "destination": "upload",
                        "teamID": TEAM, "signingStyle": "manual", "signingCertificate": "Apple Distribution",
                        "provisioningProfiles": {BUNDLE: profile["Name"]}, "manageAppVersionAndBuildNumber": False,
-                       "uploadSymbols": True, "testFlightInternalTestingOnly": True}
+                       "uploadSymbols": True, "testFlightInternalTestingOnly": CHANNEL == "internal"}
             plist = work / "ExportOptions.plist"
             plist.write_bytes(plistlib.dumps(options))
             run("xcodebuild", "-exportArchive", "-archivePath", archive, "-exportOptionsPlist",
                 plist, "-exportPath", work / "Export", "-allowProvisioningUpdates", "-authenticationKeyPath", key,
                 "-authenticationKeyID", config["ASC_KEY_ID"], "-authenticationKeyIssuerID", config["ASC_ISSUER_ID"])
-            print(f"{APP} build {number} uploaded for internal testing only.")
+            print(f"{APP} build {number} uploaded, channel: {CHANNEL}.")
         finally:
             installed.unlink(missing_ok=True)
             if previous:

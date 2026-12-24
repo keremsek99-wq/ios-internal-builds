@@ -18,6 +18,11 @@ name: Internal TestFlight build
       version:
         description: Version (CFBundleShortVersionString), for example 0.6.0
         required: true
+      channel:
+        description: "internal: TestFlight only. store: can also be submitted to App Review by hand"
+        type: choice
+        options: [internal, store]
+        default: internal
 permissions:
   contents: read
 
@@ -68,12 +73,13 @@ jobs:
           test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
           python3 tools/check.py
           xcodebuild -version
-      - name: Sign and upload to internal TestFlight only
+      - name: Sign and upload
         env:
           BETA_APP: ${{ inputs.app }}
           BETA_REV: ${{ inputs.rev }}
           BETA_BUILD: ${{ inputs.build }}
           BETA_VERSION: ${{ inputs.version }}
+          BETA_CHANNEL: ${{ inputs.channel }}
           IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
           IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

@@ -1,6 +1,6 @@
 # ios-internal-builds
 
-Private. Signs a reviewed revision of one of the studio's small iOS apps and uploads it to TestFlight for **internal testing only** (`testFlightInternalTestingOnly`). Moved here from `pashmak-ios` on 22.12.2026 so the signing secrets are no longer used from a public repository.
+Private. Signs a reviewed revision of one of the studio's small iOS apps and uploads it to TestFlight for **internal testing only** (`testFlightInternalTestingOnly`). The `store` channel (ClockMark only, from 24.12.2026) makes a build that can be submitted to App Review by hand. The workflow never submits anything. Moved here from `pashmak-ios` on 22.12.2026 so the signing secrets are no longer used from a public repository.
 
 Apps: LicenseMark, PourMark, PunchMark, ClockMark, AybRead (repos `keremsek99-wq/<app>-ios`).
 
